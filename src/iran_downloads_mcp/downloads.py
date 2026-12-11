@@ -335,18 +335,30 @@ def parse_p30_feed(data: bytes) -> list[dict[str, Any]]:
 def parse_p30_list(data: bytes) -> list[dict[str, Any]]:
     out = []
     for art in parse_html(data).all("article"):
-        a = next((x for h in art.all("h2") for x in h.all("a") if "/entry/" in x.attrs.get("href", "")), None)
+        headings = art.all("h3") + art.all("h2")
+        a = next((x for h in headings for x in h.all("a") if "/entry/" in x.attrs.get("href", "")), None)
         if a is None:
             continue
-        crumbs, tm, size, body = art.first("li", "breadcrumbs"), art.first("time"), art.first("li", "size"), None
-        body = art.first("div", "post-summary")
+        url = a.attrs["href"]
+        if url.startswith("/") and not url.startswith("//"):
+            url = "https://p30download.ir" + url
+        if not url.startswith("https://p30download.ir/"):
+            continue
+        crumbs = art.first("li", "breadcrumbs")
+        tm = art.first("time")
+        card_date = art.first("span", "card-date")
+        size = art.first("span", "card-size") or art.first("li", "size")
+        body = art.first("p", "card-desc") or art.first("div", "post-summary")
+        date = _iso(tm.attrs.get("datetime")) if tm else None
+        if card_date:
+            date = _jalali(card_date.text()) or date
         out.append(
             _card(
                 "p30download",
                 a.attrs.get("title") or a.text(),
-                a.attrs["href"],
+                url,
                 category=" / ".join(x.text() for x in crumbs.all("a")) if crumbs else None,
-                date=_iso(tm.attrs.get("datetime")) if tm else None,
+                date=date,
                 size=size.text() if size else None,
                 summary=body.text() if body else None,
             )
@@ -488,7 +500,8 @@ async def _search(source: str, query: str, page: int) -> list[dict[str, Any]]:
             url += f"&search_start={page}&result_from={(page - 1) * 8 + 1}"
         return parse_soft98_list(await http.fetch(url))
     if source == "p30download":
-        url = f"https://p30download.ir/search/{q}" + (f"/page/{page}" if page > 1 else "")
+        pagination = f"page={page}&" if page > 1 else ""
+        url = f"https://p30download.ir/fa/search/?{pagination}q={q}"
         return parse_p30_list(await http.fetch(url))
     if source == "downloadly":
         url = f"https://downloadly.ir/{f'page/{page}/' if page > 1 else ''}?s={quote_plus(query)}"

@@ -91,6 +91,25 @@ def test_p30_search_page():
     assert items[0]["category"] == "نرم افزار / اینترنت / مرورگر اینترنت"
 
 
+def test_p30_current_search_cards():
+    cards = """
+    <article class="card">
+      <h3><a href="/fa/entry/101588/google-chrome">Google Chrome</a></h3>
+      <p class="card-desc">Web browser</p>
+      <span class="card-date">۱۴۰۵/۹/۱۸</span>
+      <span class="card-size">163 MB</span>
+    </article>
+    <article class="card"><h3><a href="//example.com/fa/entry/1/test">Other host</a></h3></article>
+    """
+    items = d.parse_p30_list(cards.encode())
+    assert len(items) == 1
+    assert items[0]["url"] == CHROME_P30
+    assert items[0]["title"] == "Google Chrome"
+    assert items[0]["date"] == "2026-12-09"
+    assert items[0]["size"] == "163 MB"
+    assert items[0]["summary"] == "Web browser"
+
+
 def test_p30_item_page():
     r = d.parse_p30_item(fixture("p30_item.html"), CHROME_P30)
     assert r["version"] == "v155.0.8059.85 x86/x64"
@@ -134,7 +153,7 @@ def test_vgdl_posts():
 
 def _routes(feeds):
     feeds["soft98.ir/"] = fixture("soft98_search.html")
-    feeds["p30download.ir/search/chrome"] = fixture("p30_search.html")
+    feeds["p30download.ir/fa/search/"] = fixture("p30_search.html")
     feeds["downloadly.ir/"] = fixture("dl_search.html")
     feeds["vgdl.ir/wp-json/wp/v2/posts"] = fixture("vgdl_posts.json")
 
@@ -172,11 +191,14 @@ async def test_search_one_source_and_page_params(client, feeds):
     await client.call_tool("dl_search", {"query": "chrome", "sources": ["vgdl"], "page": 3})
     q = feeds.calls[-1].url.params
     assert q["search"] == "chrome" and q["page"] == "3"
+    await client.call_tool("dl_search", {"query": "chrome & portable", "sources": ["p30download"], "page": 2})
+    q = feeds.calls[-1].url.params
+    assert q["q"] == "chrome & portable" and q["page"] == "2"
 
 
 async def test_search_failing_source_is_reported(client, feeds):
     _routes(feeds)
-    feeds["p30download.ir/search/chrome"] = lambda req: httpx.Response(403)
+    feeds["p30download.ir/fa/search/"] = lambda req: httpx.Response(403)
     r = (await client.call_tool("dl_search", {"query": "chrome"})).structured_content
     assert "403" in r["errors"]["p30download"]
     assert {i["source"] for i in r["items"]} == {"soft98", "downloadly", "vgdl"}
